@@ -81,6 +81,8 @@ class PageProcessCase(unittest.TestCase):
         self.assertEqual(2, len(commands))
         prose = '\n'.join(line for line in response['reason'].splitlines() if line not in commands)
         self.assertLessEqual(len(prose), 1200)
+        self.assertTrue(prose.startswith('Task page reminder, not an error.'), prose)
+        self.assertIn('not asked again', prose)
         self.assertIn('compacted while no task page was selected', prose)
         self.assertIn('only in the compaction summary', prose)
         self.assertIn('every [unfilled] field, Intent included', prose)
@@ -100,7 +102,7 @@ class PageProcessCase(unittest.TestCase):
 
 
 class ClaudePageBackstopTests(PageProcessCase):
-    def test_compact_arms_one_stop_and_second_compact_rearms(self):
+    def test_compact_arms_one_stop_and_each_session_is_asked_once(self):
         self.assertEqual('', self.hook('Stop'))
         self.assertEqual('', self.hook('SessionStart'))
         self.assertTrue(self.marker().is_file())
@@ -108,10 +110,22 @@ class ClaudePageBackstopTests(PageProcessCase):
         self.assertIn('/transcripts/full conversation.jsonl', reason)
         self.assertFalse((self.root / '.task-state').exists())
         self.assertEqual('', self.hook('Stop'))
+        # A subagent's compaction looks like the session's own, so a session is asked only once.
         self.assertEqual('', self.hook('SessionStart'))
-        reason, _ = self.block()
-        self.assertNotIn('The full conversation is at', reason)
+        self.assertFalse(self.marker().exists())
         self.assertEqual('', self.hook('Stop'))
+        other = 'session-b5678'
+        self.assertEqual('', self.hook('SessionStart', session_id=other))
+        reason, _ = self.block(session_id=other)
+        self.assertNotIn('The full conversation is at', reason)
+
+    def test_a_page_selected_after_compaction_does_not_use_up_the_request(self):
+        self.hook('SessionStart')
+        self.cli('init', '--task', 'kept-page', '--objective', 'x', f'--session={self.session}')
+        self.assertEqual('', self.hook('Stop'))
+        self.cli('deactivate', f'--session={self.session}')
+        self.hook('SessionStart')
+        self.block()
 
     def test_other_sources_and_events_do_not_arm(self):
         for source in ('startup', 'resume', 'clear', 'other', None, []):
@@ -124,6 +138,7 @@ class ClaudePageBackstopTests(PageProcessCase):
     def test_both_printed_commands_execute_as_printed_and_select(self):
         for index in (0, 1):
             with self.subTest(command=index):
+                self.session = f'session{index}-a1234'  # each session is asked once
                 self.cli('deactivate', '--session', self.session)
                 self.assertEqual('', self.hook('SessionStart'))
                 _, commands = self.block()
@@ -194,8 +209,9 @@ class ClaudePageBackstopTests(PageProcessCase):
             self.hook('SessionStart')
             self.assertEqual('', self.hook('Stop', env=env))
             self.assertFalse(self.marker().exists())
-        for pins in ({}, {'TASK_STATE_FILE': 'missing.md'}, {'TASK_STATE_FILE': '../outside.md'},
-                     {'TASK_STATE_TASK': 'page', 'TASK_STATE_FILE': 'tasks/page.md'}):
+        for number, pins in enumerate(({}, {'TASK_STATE_FILE': 'missing.md'}, {'TASK_STATE_FILE': '../outside.md'},
+                                       {'TASK_STATE_TASK': 'page', 'TASK_STATE_FILE': 'tasks/page.md'})):
+            self.session = f'session-{number}'  # each session is asked once
             env = dict(self.env, **pins)
             self.hook('SessionStart', env=env)
             self.assertTrue(self.marker().exists())
@@ -244,8 +260,8 @@ class ClaudePageBackstopTests(PageProcessCase):
         reason, _ = self.block(transcript_path='x' * 1200)
         self.assertNotIn('x' * 1200, reason)
         self.assertNotIn('The full conversation is at', reason)
-        self.hook('SessionStart')
-        reason, _ = self.block(transcript_path='/tmp/t.jsonl')
+        self.hook('SessionStart', session_id='session-b5678')
+        reason, _ = self.block(session_id='session-b5678', transcript_path='/tmp/t.jsonl')
         self.assertIn('The full conversation is at /tmp/t.jsonl.', reason)
 
     def test_unencodable_metadata_still_delivers_the_request_once(self):

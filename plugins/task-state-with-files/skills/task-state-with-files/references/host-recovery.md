@@ -3,14 +3,14 @@
 The Skill workflow and record format are portable. Automatic behavior uses host
 lifecycle events: recovery delivers the selected record's current state after a context
 boundary; on Codex, ZCode, Grok and Kimi a post-edit check reports broken facts; on
-Claude Code a `Stop` hook asks once for a page after a compaction that found none, by
+Claude Code a `Stop` hook asks once per session for a page after a compaction that found none, by
 returning `decision: "block"`, which keeps the turn going with that request. Recovery and
 checks are advisory, and every hook fails open: on any error it exits 0 silently.
 
 | Host | Skill location | Recovery event | Post-edit check | Output contract |
 |---|---|---|---|---|
 | Codex | Installed Plugin Skill | `SessionStart(startup\|resume\|clear\|compact)` | `PostToolUse` | `hookSpecificOutput.additionalContext` |
-| Claude Code | `~/.claude/skills/task-state-with-files` or the Plugin | `SessionStart(startup\|resume\|clear\|compact)` | None; with the Plugin, `Stop` asks once for a page after a compaction without one | `hookSpecificOutput.additionalContext`; the `Stop` request is `{"decision": "block", "reason": ...}` |
+| Claude Code | `~/.claude/skills/task-state-with-files` or the Plugin | `SessionStart(startup\|resume\|clear\|compact)` | None; with the Plugin, `Stop` asks once per session for a page after a compaction without one | `hookSpecificOutput.additionalContext`; the `Stop` request is `{"decision": "block", "reason": ...}` |
 | ZCode | `~/.zcode/skills/task-state-with-files` or the Plugin | `SessionStart(startup\|resume\|clear\|compact)` | `PostToolUse` (delivery unverified) | `hookSpecificOutput.additionalContext` |
 | Kimi Code | `$KIMI_CODE_HOME/skills/task-state-with-files` (default `~/.kimi-code`) | `UserPromptSubmit` | Same `UserPromptSubmit`, before recovery text | plain stdout |
 | Hermes | `~/.hermes/skills/task-state-with-files` | Skill-only | manual `check` | manual `read` |
@@ -116,19 +116,25 @@ state true remains the model's job.
 ## Claude Code page backstop
 
 With the Plugin, `SessionStart(compact)` records a marker for the session under
-`$CLAUDE_PLUGIN_DATA/task-state/compacted/` when it finds no selected page (never for
-subagent events). At the end of a turn, `Stop` removes the marker if a page is now
-selected; otherwise the process that removes it returns `{"decision": "block", "reason":
-...}` once. The reason states that the session was compacted without a page, names the
+`$CLAUDE_PLUGIN_DATA/task-state/compacted/` when it finds no selected page and the
+session has not been asked before. Claude Code 2.1.316 runs `SessionStart(compact)`
+with the session's own input, without `agent_id`, when one of its subagents compacts, so
+the hook cannot tell whose compaction it was and asks each session at most once. At
+the end of a turn, `Stop` removes the marker if a page is now selected; otherwise the
+process that removes it returns `{"decision": "block", "reason": ...}` and records that
+the session was asked. Claude Code labels the reason a "Stop hook blocking error", so it opens by
+saying it is a reminder, not an error. It states that this session or one of its
+subagents was compacted without a page, names the
 transcript path when the event has one, and gives two exact commands with `--session` and
 `--root`: `init` with a `<UTC date>-<first 8 characters of the session ID>` task ID and an
 `[unfilled]` intent, and `deactivate` then `activate --file` for an existing page (the
 `deactivate` only clears a selection that no longer resolves). An UltraGoal goal or
 another record that already holds the task's state is a reason to say so and end the
 turn. Only a selection that resolves to an existing record counts as selected. The hook
-is silent when `stop_hook_active` is true, for subagent events, when disabled, without
-plugin data, or on any error, and it asks again only after the next compaction without a
-page. Hooks registered by the user installer receive no `CLAUDE_PLUGIN_DATA`, so installer
+is silent when `stop_hook_active` is true, for events carrying `agent_id`, when disabled,
+without plugin data, or on any error. A session that ignores the request is not asked
+again. A forked session has its own session ID and no selection, and Claude Code's fork
+event does not name the parent session; select the page again with `activate`. Hooks registered by the user installer receive no `CLAUDE_PLUGIN_DATA`, so installer
 users get recovery but not this request. The request uses `Stop` because a `Stop` block
 reason reaches the model through gateways that drop hook text attached to tool results.
 
@@ -143,7 +149,8 @@ To establish that installed behavior, use an authorized disposable task, write a
 recognizable intent, correction and unfinished check into the current-state block,
 trigger the host's real compaction or resume boundary, and inspect whether the next
 model request receives and uses the block. On Claude Code, also compact a session that
-has no selected page and confirm that the next turn ends with the page request. For the
+has no selected page and confirm that the next turn ends with the page request and a
+second compaction does not repeat it. For the
 post-edit check, damage the markers
 with a tool call and observe whether the report reaches the model. Record host version,
 event, selected record, and observed behavior. A fresh agent reading a generated hook

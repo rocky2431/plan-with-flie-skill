@@ -17,8 +17,8 @@ compaction summary names its path. The page does not copy it; cite it where exac
 wording matters. The page is plain markdown that you write with your normal editing
 tools. The bundled scripts only locate and select records, keep good copies and
 deliver the current state at recovery; they never decide content. On Claude Code one
-hook can keep a turn going: once after a compaction while no page is selected, it
-stops the turn from ending and asks you to create or select one.
+hook can keep a turn going: after a compaction while no page is selected, it stops the
+turn from ending and asks you to create or select one, at most once per session.
 
 ## Create and select the page
 
@@ -102,7 +102,7 @@ Write when the understanding changes, while it is still exact: a requirement is
 clarified or corrected, a conclusion is reached or overturned, work completes or
 blocks, verification changes what can be claimed, before a handoff or an intentional
 stop. On Claude Code the end of the first turn after a compaction without a selected
-page asks once for a page; otherwise nothing reminds you. There is no quota. Edit with
+page asks for a page, once per session; otherwise nothing reminds you. There is no quota. Edit with
 exact text edits, not generated scripts that rewrite the file; a script that misfires
 can damage the whole record without any visible error.
 
@@ -149,7 +149,8 @@ grants no authority to continue or to cause external effects. A legacy record
 without markers arrives whole when small, otherwise as a labeled partial preview.
 
 On Claude Code, if a compaction finds no selected page, the end of the next turn asks
-once: create and select a page with the printed `init` command and replace every
+once per session. Claude Code shows it as a "Stop hook blocking error", but it is a reminder, and
+the compaction may have been a subagent's. Create and select a page with the printed `init` command and replace every
 `[unfilled]` field, Intent included, from the summary and, where exact wording
 matters, the transcript; or select this task's existing page with the printed
 `deactivate && activate` line, substituting its path; or, if an UltraGoal goal or another record holds the task's state,

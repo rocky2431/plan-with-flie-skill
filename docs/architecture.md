@@ -4,7 +4,7 @@ The package gives an agent a durable working record and a way to find, check and
 recover it. Meaning belongs to the agent: what is true, what to record, what to do
 next. The package handles only facts and consequences: discovery, containment, file
 selection, a post-edit fact check, a last good copy, and bounded recovery. Claude Code
-also requests a page once when a compacted session is about to stop without one.
+also requests a page, once per session, when a compacted session is about to stop without one.
 
 ## Design principle
 
@@ -160,7 +160,8 @@ selection. Unselected hooks do not recover or check old files, even when ambiguo
 ## Claude Code page backstop
 
 `claude_page_backstop.py` reuses the recovery resolver. Only a `found` result counts
-as a selected page. On `SessionStart(source=compact)`, with no selected page, it creates
+as a selected page. On `SessionStart(source=compact)`, with no selected page and a session
+not yet asked, it creates
 `$CLAUDE_PLUGIN_DATA/task-state/compacted/<sha256 of session id>`. A selected page creates
 no marker, so archiving and deactivating it later in the same turn does not cause a block.
 
@@ -171,10 +172,14 @@ states what happened, points to the transcript path when supplied, and requests 
 creation and selection with a UTC date and session-prefix task ID, selection of an
 existing page, or acknowledgment that another record already owns the state. It asks
 the model to fill every template field, without inspecting or editing page content.
-Unfilled selected pages count as selected. The next compaction without a page re-arms
-the request; otherwise it does not repeat.
+Unfilled selected pages count as selected. A process that emits the request writes
+`<hash>.asked` next to the marker, and `SessionStart` never arms that session again.
+Claude Code 2.1.316 runs `SessionStart(compact)` with the session's own input, without
+`agent_id`, when a subagent compacts, so re-arming per compaction repeated the request
+for every subagent compaction. The accepted cost: a session that ignores the request is
+not reminded again.
 
-Subagent events carrying `agent_id`, active Stop hooks, disabled invocations, missing
+Events carrying `agent_id`, active Stop hooks, disabled invocations, missing
 plugin data, unusable session IDs, malformed input and errors leave markers untouched
 and exit silently. A usable session ID matches `[A-Za-z0-9_-]+`. Prose is capped at
 1,200 characters excluding the two complete command lines; a transcript path too long

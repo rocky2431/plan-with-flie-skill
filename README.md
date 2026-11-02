@@ -11,14 +11,14 @@ It runs as a portable Skill with Python scripts. Agents write the record with th
 normal editing tools. Codex, Claude Code, Kimi Code, zCode and Grok Build can also load
 small hooks that deliver the current-state block after a context boundary. Codex, Kimi
 Code, zCode and Grok Build also check the record after each edit, keeping the last three
-good copies; those checks report and never block. On Claude Code, a hook asks once at the
+good copies; those checks report and never block. On Claude Code, a hook asks once per session at the
 end of a turn for a record after a compaction that found none. Hermes uses the same Skill with manual reading. The host still provides the
 model, tools, and execution; this package only locates, checks and restores task state.
 
 Use it when losing the reasoning behind the current plan would make a task expensive
 to reconstruct. A brief answer or one-step edit does not need a task record.
 
-Version: 0.9.0. The implementation uses the Python standard library.
+Version: 0.9.1. The implementation uses the Python standard library.
 
 - [Install and start](#install-and-start)
 - [Your first task](#your-first-task)
@@ -170,7 +170,7 @@ records stay readable through `read --file` but are not selected automatically.
 | Host | Installation | Recovery event | Post-edit check | Context output |
 |---|---|---|---|---|
 | Codex | Marketplace plugin | `SessionStart(startup\|resume\|clear\|compact)` | `PostToolUse` | `additionalContext` |
-| Claude Code | Native plugin | `SessionStart(startup\|resume\|clear\|compact)` | None; `Stop` asks once for a record after a compaction without one | `additionalContext`; `Stop` uses `decision`/`reason` |
+| Claude Code | Native plugin | `SessionStart(startup\|resume\|clear\|compact)` | None; `Stop` asks once per session for a record after a compaction without one | `additionalContext`; `Stop` uses `decision`/`reason` |
 | zCode | Native plugin | `SessionStart(startup\|resume\|clear\|compact)` | `PostToolUse` (unverified) | `additionalContext` |
 | Kimi Code | Native plugin or user Skill and hook | `UserPromptSubmit` | Same `UserPromptSubmit` | Plain stdout |
 | Grok Build | Native plugin | First `PostToolUse` after a boundary | Later `PostToolUse` (unverified) | `additionalContext` |
@@ -193,8 +193,10 @@ are compared with it. Nothing is blocked.
 
 Claude Code does not run the post-edit check. With the plugin, a compaction that finds
 no selected record leaves a marker, and the end of the next turn returns
-`decision: block` once with two exact commands: `init --session` to create and select a
-record, or `deactivate` then `activate` to select an existing one. Hooks registered by the user installer
+`decision: block` with two exact commands: `init --session` to create and select a
+record, or `deactivate` then `activate` to select an existing one. Claude Code reports a
+subagent's compaction to the session's hooks like the session's own, so each session is
+asked at most once. Hooks registered by the user installer
 receive no plugin data directory, so installer users get recovery without this request.
 
 Hooks need an explicit launch selection (`TASK_STATE_TASK` or `TASK_STATE_FILE`) or

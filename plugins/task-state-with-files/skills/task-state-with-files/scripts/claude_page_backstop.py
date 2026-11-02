@@ -1,4 +1,4 @@
-"""Request a task page once after compaction without a selected page."""
+"""Request a task page once per session after compaction without a selected page."""
 
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ def page_backstop(cwd: Path, event: dict) -> str | None:
         return None
     try:
         marker = Path(data) / "task-state/compacted" / hashlib.sha256(session.encode()).hexdigest()
+        # Claude Code runs SessionStart(compact) with this session's input when a subagent
+        # compacts too, so the hook cannot tell whose compaction it was: ask each session once.
+        asked = marker.with_suffix(".asked")
         if name == "Stop" and not marker.exists():
             return None
         from task_state_runtime import find_task_root, selected_record_from_root
@@ -35,7 +38,7 @@ def page_backstop(cwd: Path, event: dict) -> str | None:
         )
         found = selected is not None and selected.status == "found"
         if name == "SessionStart":
-            if not found:
+            if not found and not asked.exists():
                 marker.parent.mkdir(parents=True, exist_ok=True)
                 marker.touch()
             return None
@@ -45,6 +48,8 @@ def page_backstop(cwd: Path, event: dict) -> str | None:
             {"decision": "block", "reason": _reason(root, session, event)})
         # Only the process that consumes the marker may request a page.
         marker.unlink()
+        if response is not None:
+            asked.touch()
         return response
     except Exception:
         return None
@@ -63,14 +68,15 @@ def _reason(root: Path, session: str, event: dict) -> str:
     # deactivate first: no selection resolves here, so it only clears a dangling binding.
     activate = (shlex.join(["python3", cli, "deactivate", *common]) + " && "
                 + shlex.join(["python3", cli, "activate", "--file", "path/to/task-page.md", *common]))
-    facts = ("This session was compacted while no task page was selected. The settled intent, "
+    facts = ("Task page reminder, not an error. This session or one of its subagents was compacted "
+             "while no task page was selected. If this conversation was compacted, its settled intent, "
              "conclusions and completed work now exist only in the compaction summary.")
     request = ("\nBefore ending this turn, either create and select a page with:\n" + init
                + "\nand replace every [unfilled] field, Intent included, from the summary and, where "
                "exact wording matters, the transcript; or select this task's existing page with "
                "the command below, substituting its relative path:\n" + activate
                + "\nor, if an UltraGoal goal or another record already holds this task's state, "
-               "say so and end the turn. This request does not repeat until the next compaction without a page.")
+               "say so and end the turn. This session is not asked again.")
     transcript = event.get("transcript_path")
     if isinstance(transcript, str) and transcript:
         located = facts + f" The full conversation is at {transcript}."
