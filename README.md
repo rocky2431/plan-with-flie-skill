@@ -12,13 +12,13 @@ normal editing tools. Codex, Claude Code, Kimi Code, zCode and Grok Build can al
 small hooks that deliver the current-state block after a context boundary. Codex, Kimi
 Code, zCode and Grok Build also check the record after each edit, keeping the last three
 good copies; those checks report and never block. On Claude Code, a hook asks once per session at the
-end of a turn for a record after a compaction that found none. Hermes uses the same Skill with manual reading. The host still provides the
+end of a turn for a record after a compaction that found none. Hermes and Antigravity use the same Skill with manual reading. The host still provides the
 model, tools, and execution; this package only locates, checks and restores task state.
 
 Use it when losing the reasoning behind the current plan would make a task expensive
 to reconstruct. A brief answer or one-step edit does not need a task record.
 
-Version: 0.9.1. The implementation uses the Python standard library.
+Version: 0.10.0. The implementation uses the Python standard library.
 
 - [Install and start](#install-and-start)
 - [Your first task](#your-first-task)
@@ -76,6 +76,22 @@ python3 scripts/install_user.py uninstall --hosts kimi,zcode,claude
 
 Uninstall creates recovery copies and preserves unrelated hook entries. Start a new
 session after migration. Hermes has no lifecycle hook and reads task state on demand.
+
+### Antigravity
+
+```bash
+agy plugin install https://github.com/rocky2431/plan-with-flie-skill/tree/main/plugins/task-state-with-files
+```
+
+The native manifest in `.antigravity-plugin/` makes Antigravity load the Skill only. It
+does not load this package's hooks, so nothing recovers or checks a record
+automatically: read and check it with the Skill's commands, as on Hermes. `agy` has no
+plugin update command; running the install command again replaces the installed copy.
+Checked on 2026-11-29 with `agy` 1.5.20 from a local copy of this directory:
+`agy plugin validate` passes, and `agy plugin install` into a throwaway home lists one
+skill and no hooks, both in an empty home and over a 0.9.1 copy installed with
+converted hooks. No task has been run in an Antigravity session, and whether its
+terminal sandbox lets the bundled scripts run is untested.
 
 ## Your first task
 
@@ -175,6 +191,7 @@ records stay readable through `read --file` but are not selected automatically.
 | Kimi Code | Native plugin or user Skill and hook | `UserPromptSubmit` | Same `UserPromptSubmit` | Plain stdout |
 | Grok Build | Native plugin | First `PostToolUse` after a boundary | Later `PostToolUse` (unverified) | `additionalContext` |
 | Hermes | User Skill | Manual `read` | Manual `check` | Complete file content |
+| Antigravity | Native plugin, Skill only | Manual `read` | Manual `check` | `read` prints the whole record; delivery to the model is untested |
 
 All adapters use the same resolver, check and renderer. A record with one current-state
 block delivers a short header and that block; the header names the record path, says
@@ -248,6 +265,9 @@ Kimi Code restores state and reports check results on the next `UserPromptSubmit
 its `SessionStart` and `PostCompact` output does not enter model context and its
 `PostToolUse` is observational. Whether zCode and Grok deliver `PostToolUse` output to
 the model is not yet verified on a real host.
+
+Antigravity loads the Skill without this package's hooks, so recovery and checks there
+are manual, and the Skill has not been exercised in an Antigravity session.
 
 The automated suite covers record selection, full reads, the check, snapshots, bounded
 rendering, adapter subprocess contracts, and reversible installation. It does not prove

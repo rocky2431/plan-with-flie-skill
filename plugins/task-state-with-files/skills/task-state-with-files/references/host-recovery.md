@@ -15,6 +15,7 @@ checks are advisory, and every hook fails open: on any error it exits 0 silently
 | Kimi Code | `$KIMI_CODE_HOME/skills/task-state-with-files` (default `~/.kimi-code`) | `UserPromptSubmit` | Same `UserPromptSubmit`, before recovery text | plain stdout |
 | Hermes | `~/.hermes/skills/task-state-with-files` | Skill-only | manual `check` | manual `read` |
 | Grok Build | Native installed Plugin Skill | First `PostToolUse` after startup, resume or compaction | Later `PostToolUse` calls (live delivery unverified) | `hookSpecificOutput.additionalContext` |
+| Antigravity | Native installed Plugin Skill | Skill-only | manual `check` | manual `read` |
 
 ## Locating the record
 
@@ -159,7 +160,8 @@ packet is a behavioral exercise, not that native lifecycle test.
 For missing recovery, inspect selection with `resolve`, read with `read`, then check the
 installed hook and host event/output contract. Do not compensate by adding further Stop
 hooks, heartbeats, or per-model-step injectors; Claude Code's `Stop` hook only asks for
-a missing page after compaction. Hermes uses this package's manual path. Codex runs
+a missing page after compaction. Hermes and Antigravity use this package's manual path
+(Antigravity loads the Skill from a native plugin without this package's hooks). Codex runs
 plugin hooks only after the user trusts the current hook definition.
 
 ## Kimi Code

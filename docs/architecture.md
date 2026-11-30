@@ -106,7 +106,8 @@ and artifact references stay relative.
 Codex, Claude Code, and ZCode use `SessionStart(startup|resume|clear|compact)`. Kimi uses
 `UserPromptSubmit`, because its `SessionStart` and `PostCompact` return values do not
 enter model context. Grok discards SessionStart output, so its adapter delivers once on
-the next `PostToolUse` after startup, resume or compaction. Hermes uses manual reading.
+the next `PostToolUse` after startup, resume or compaction. Hermes and Antigravity use
+manual reading.
 
 A record with one well-formed block delivers a header and the block. The block is
 limited to `CURRENT_STATE_LIMIT` characters so that the whole delivery stays far below

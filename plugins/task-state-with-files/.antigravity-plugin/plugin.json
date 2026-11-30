@@ -1,0 +1,11 @@
+{
+  "name": "task-state-with-files",
+  "displayName": "Task State with Files",
+  "version": "0.10.0",
+  "description": "Preserve task intent, evidence-backed judgments, reflections, and step progress in portable working notes across compaction and agent handoffs. On Antigravity only the Skill loads; this package's hooks do not run there.",
+  "author": {
+    "name": "rocky2431",
+    "url": "https://github.com/rocky2431"
+  },
+  "repository": "https://github.com/rocky2431/plan-with-flie-skill"
+}
